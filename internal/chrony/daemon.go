@@ -116,14 +116,15 @@ func (d *Daemon) Run(ctx context.Context) error {
 }
 
 func (d *Daemon) spawn() (*exec.Cmd, chan error, error) {
-	cmd := exec.Command(d.Bin, d.Args...)
+	// Deliberately not tied to a context: shutdown is graceful (SIGTERM via stop), never an abrupt kill.
+	cmd := exec.CommandContext(context.Background(), d.Bin, d.Args...)
 	pr, pw := io.Pipe()
 	cmd.Stdout, cmd.Stderr = pw, pw
 	// chronyd's helper processes may keep the pipe open briefly after the main
 	// process exits; never let that block shutdown.
 	cmd.WaitDelay = 3 * time.Second
 	if err := cmd.Start(); err != nil {
-		pw.Close()
+		_ = pw.Close()
 		return nil, nil, err
 	}
 	d.running.Store(true)
@@ -133,7 +134,7 @@ func (d *Daemon) spawn() (*exec.Cmd, chan error, error) {
 	exited := make(chan error, 1)
 	go func() {
 		err := cmd.Wait()
-		pw.Close()
+		_ = pw.Close()
 		exited <- err
 	}()
 	return cmd, exited, nil
@@ -144,12 +145,14 @@ func (d *Daemon) stop(cmd *exec.Cmd, exited chan error) {
 		d.Log.Error("cannot signal chronyd (is CAP_KILL dropped? add --cap-add KILL)", "err", err)
 	}
 	select {
-	case <-exited:
+	case err := <-exited:
+		d.Log.Debug("chronyd exited", "err", err)
 	case <-time.After(10 * time.Second):
 		d.Log.Warn("chronyd did not stop in time, killing")
 		_ = cmd.Process.Kill()
 		select {
-		case <-exited:
+		case err := <-exited:
+			d.Log.Debug("chronyd killed", "err", err)
 		case <-time.After(5 * time.Second):
 			d.Log.Error("chronyd could not be stopped")
 		}
@@ -195,7 +198,9 @@ func Preflight(bin string, args []string) error {
 			pre = append(pre, args[i])
 		}
 	}
-	out, err := exec.Command(bin, append(pre, "-p")...).CombinedOutput()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, bin, append(pre, "-p")...).CombinedOutput()
 	if err != nil {
 		return errors.New(strings.TrimSpace(string(out)))
 	}

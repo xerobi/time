@@ -51,10 +51,10 @@ func (s *Source) Handler() http.Handler {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		if !ok {
 			w.WriteHeader(http.StatusServiceUnavailable)
-			fmt.Fprintln(w, "unhealthy: "+strings.Join(problems, "; "))
+			_, _ = fmt.Fprintln(w, "unhealthy: "+strings.Join(problems, "; "))
 			return
 		}
-		fmt.Fprintln(w, "ok")
+		_, _ = fmt.Fprintln(w, "ok")
 	}
 	mux.HandleFunc("GET /healthz", health)
 	mux.HandleFunc("GET /readyz", health)
@@ -64,7 +64,7 @@ func (s *Source) Handler() http.Handler {
 
 // Serve runs the HTTP server until ctx is cancelled.
 func (s *Source) Serve(ctx context.Context, addr string) error {
-	ln, err := net.Listen("tcp", addr)
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", addr)
 	if err != nil {
 		return err
 	}
@@ -84,7 +84,7 @@ func (s *Source) Serve(ctx context.Context, addr string) error {
 type writer struct{ w io.Writer }
 
 func (m writer) metric(name, typ, help string, labels string, v float64) {
-	fmt.Fprintf(m.w, "# HELP %s %s\n# TYPE %s %s\n%s%s %g\n", name, help, name, typ, name, labels, v)
+	_, _ = fmt.Fprintf(m.w, "# HELP %s %s\n# TYPE %s %s\n%s%s %g\n", name, help, name, typ, name, labels, v)
 }
 
 func b2f(b bool) float64 {

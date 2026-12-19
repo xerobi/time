@@ -105,7 +105,7 @@ func TestDaemonDoRunsWhileStopped(t *testing.T) {
 	d := fakeDaemon(t, "trap 'exit 0' TERM; while :; do sleep 0.1; done")
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { d.Run(ctx); close(done) }()
+	go func() { _ = d.Run(ctx); close(done) }()
 	waitFor(t, d.Running)
 
 	var sawStopped atomic.Bool
@@ -128,7 +128,7 @@ func TestDaemonRestartsAfterCrash(t *testing.T) {
 	d := fakeDaemon(t, "echo x >> "+flag+"; sleep 0.2; exit 3")
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
-	d.Run(ctx)
+	_ = d.Run(ctx)
 	b, _ := os.ReadFile(flag)
 	if n := strings.Count(string(b), "x"); n < 2 {
 		t.Fatalf("expected restarts after crash, got %d starts", n)

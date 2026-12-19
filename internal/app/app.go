@@ -237,7 +237,9 @@ func GenKey() int {
 
 // ChronyVersion returns chronyd's version string for diagnostics.
 func ChronyVersion() string {
-	out, err := exec.Command("chronyd", "--version").Output()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "chronyd", "--version").Output()
 	if err != nil {
 		return "unknown"
 	}

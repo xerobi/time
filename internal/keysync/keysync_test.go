@@ -48,7 +48,10 @@ func TestSealOpen(t *testing.T) {
 
 // AWS's published "get-vanilla" Signature V4 test vector.
 func TestSigV4Vector(t *testing.T) {
-	req, _ := http.NewRequest("GET", "https://example.amazonaws.com/", nil)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "https://example.amazonaws.com/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	ts := time.Date(2015, 8, 30, 12, 36, 0, 0, time.UTC)
 	signV4(req, sha256Hex(nil), "AKIDEXAMPLE", "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY", "us-east-1", "service", ts)
 	want := "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20150830/us-east-1/service/aws4_request, SignedHeaders=host;x-amz-date, Signature=5fa00fa31553b73ebf1942676e86291e8372ff2a2260956d9b8aae1d763fbf31"
@@ -62,7 +65,7 @@ func TestS3Store(t *testing.T) {
 	var stored []byte
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.Header.Get("Authorization"), "AWS4-HMAC-SHA256 Credential=AK/") || r.Header.Get("X-Amz-Content-Sha256") == "" {
-			http.Error(w, "unsigned", 403)
+			http.Error(w, "unsigned", http.StatusForbidden)
 			return
 		}
 		if r.URL.Path != "/bucket/pfx/nts-keys.bin" {
@@ -79,7 +82,7 @@ func TestS3Store(t *testing.T) {
 				http.NotFound(w, r)
 				return
 			}
-			w.Write(stored)
+			_, _ = w.Write(stored)
 		}
 	}))
 	defer srv.Close()
@@ -93,6 +96,13 @@ func TestS3Store(t *testing.T) {
 	}
 	if b, err := s.Get(ctx); err != nil || string(b) != "hello" {
 		t.Fatalf("got %q %v", b, err)
+	}
+}
+
+func mustWrite(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -116,7 +126,7 @@ func TestLeaderFollowerFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	// chronyd would now create its keys; the leader publishes them.
-	os.WriteFile(filepath.Join(ldir, KeyFileName), []byte("keys-v1"), 0o600)
+	mustWrite(t, filepath.Join(ldir, KeyFileName), "keys-v1")
 	leader.leaderTick(ctx)
 	if leader.Stats().Uploads != 1 {
 		t.Fatal("leader did not publish")
@@ -139,14 +149,14 @@ func TestLeaderFollowerFlow(t *testing.T) {
 	}
 
 	// Rotation on the leader.
-	os.WriteFile(filepath.Join(ldir, KeyFileName), []byte("keys-v2"), 0o600)
+	mustWrite(t, filepath.Join(ldir, KeyFileName), "keys-v2")
 	leader.leaderTick(ctx)
 	follower.followerTick(ctx, ap)
 	if b, _ := os.ReadFile(filepath.Join(fdir, KeyFileName)); string(b) != "keys-v2" || ap.calls != 1 {
 		t.Fatalf("follower did not apply rotation: %q calls=%d", b, ap.calls)
 	}
 	// chronyd rewrites the file on shutdown in a different byte layout: must not cause a restart loop.
-	os.WriteFile(filepath.Join(fdir, KeyFileName), []byte("keys-v2-reserialised"), 0o600)
+	mustWrite(t, filepath.Join(fdir, KeyFileName), "keys-v2-reserialised")
 	follower.followerTick(ctx, ap)
 	if ap.calls != 1 {
 		t.Fatal("follower restarted again for an unchanged remote")
@@ -156,7 +166,9 @@ func TestLeaderFollowerFlow(t *testing.T) {
 func TestBootstrapWrongSecretIsFatal(t *testing.T) {
 	store := &FileStore{Path: filepath.Join(t.TempDir(), "s.bin")}
 	blob, _ := Seal("some-other-secret-some-other-secret", []byte("x"))
-	store.Put(context.Background(), blob)
+	if err := store.Put(context.Background(), blob); err != nil {
+		t.Fatal(err)
+	}
 	if err := newSyncer(t, config.RoleFollower, store, t.TempDir()).Bootstrap(context.Background()); !errors.Is(err, ErrBadSecret) {
 		t.Fatalf("want ErrBadSecret, got %v", err)
 	}

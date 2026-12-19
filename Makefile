@@ -10,7 +10,8 @@ test:         ## unit tests (the chronyd config test runs if chronyd is installe
 	go vet ./... && go test -race -cover ./...
 fmt:
 	gofmt -w .
-lint:
+lint:         ## needs golangci-lint v2
+	@command -v golangci-lint >/dev/null || { echo "golangci-lint not found. Install: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest"; exit 1; }
 	golangci-lint run
 docker:       ## build the image for the local architecture
 	docker build --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) -t $(IMAGE) .
