@@ -12,10 +12,38 @@ Images are published as **`xerobi/time`** (Docker Hub) and **`ghcr.io/xerobi/tim
 | New variable or feature, backwards compatible | minor |
 | Fixes, docs, base-image/chrony updates | patch |
 
+## Finding the next version (no more looking at GitHub)
+
+The version always comes from the latest git tag. Never type it by hand:
+
+```bash
+make version
+# latest release : v1.4.2
+# commits since  : 7
+# next patch     : 1.4.3   (fixes, docs, dependency updates)
+# next minor     : 1.5.0   (new features, backwards compatible)
+# next major     : 2.0.0   (breaking changes)
+```
+
+(`scripts/version.sh` fetches tags from `origin` first, so it is correct even if you have not pulled.) Prerelease tags such as `v1.5.0-rc.1` are ignored when computing the next version. Before the first release, `next minor` gives `0.1.0`.
+
+## Release in one command
+
+```bash
+make release BUMP=patch            # dry run: shows the version and the commits that go into it
+make release BUMP=patch PUSH=1     # do it
+```
+
+`scripts/release.sh` refuses unless you are on `main`, the tree is clean, `main` matches `origin/main`, and there are commits since the last tag. It then moves the *Unreleased* section of `CHANGELOG.md` under the new version and date, commits `release vX.Y.Z`, tags, and pushes both, which starts the **Publish image** workflow. If `main` is protected and rejects direct pushes, add `--tag-only` (`scripts/release.sh patch --push --tag-only`): it tags the current commit without a changelog commit.
+
+## Release from the GitHub website
+
+*Actions → Release → Run workflow*, choose `patch`, `minor` or `major`. It works out the next version from the latest tag, tags the branch (default `main`), and starts **Publish image** for it. Use this when you are not at your computer.
+
 ## Standard release (GitHub Actions) - recommended
 
 1. Make sure `main` is green and `CHANGELOG.md` has the changes under a new `## X.Y.Z - YYYY-MM-DD` heading (move them from *Unreleased*).
-2. Commit, then tag and push:
+2. Run `make release BUMP=patch PUSH=1` (or use the *Release* workflow on GitHub). This is the same as tagging and pushing by hand:
    ```bash
    git tag -a v1.4.2 -m "v1.4.2"
    git push origin main v1.4.2
@@ -30,8 +58,9 @@ If the scan fails, nothing is pushed. Fix or wait for the upstream Debian/chrony
 Use this if Actions is unavailable or you need an out-of-band hotfix. Setup is in [setup.md](setup.md#3-local-tools-only-for-manual-releases).
 
 ```bash
-scripts/publish.sh --version 1.4.2              # dry run: tests + local build + sanity check, pushes nothing
-scripts/publish.sh --version 1.4.2 --push --git-tag
+scripts/publish.sh --bump patch                 # dry run: version taken from the latest tag; pushes nothing
+scripts/publish.sh --version 1.4.2              # same, with an explicit version
+scripts/publish.sh --bump patch --push --git-tag
 ```
 
 What `--push` does: runs `go vet`/`go test -race`, refuses a dirty tree, logs in to both registries (from `DOCKERHUB_*` / `GHCR_*` or `gh auth`), builds all three architectures with SBOM and provenance in one `buildx` run, pushes every tag to both registries, signs the digest with cosign if installed, and (with `--git-tag`) creates and pushes `v1.4.2`.

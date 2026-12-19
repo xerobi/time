@@ -3,7 +3,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
 LDFLAGS  = -s -w -X github.com/xerobi/time/internal/version.Version=$(VERSION) -X github.com/xerobi/time/internal/version.Commit=$(COMMIT)
 
-.PHONY: build test lint docker smoke fmt publish-dry publish
+.PHONY: build test lint docker smoke fmt publish-dry publish version release
 build:        ## build the supervisor binary into ./bin
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/timed ./cmd/timed
 test:         ## unit tests (the chronyd config test runs if chronyd is installed)
@@ -23,3 +23,8 @@ publish-dry:  ## dry-run a release: make publish-dry V=1.2.3
 publish:      ## really publish to Docker Hub + GHCR: make publish V=1.2.3
 	@test -n "$(V)" || { echo "usage: make publish V=1.2.3"; exit 2; }
 	scripts/publish.sh --version $(V) --push
+version:      ## show the latest release and the next patch/minor/major
+	@scripts/version.sh
+release:      ## cut a release: make release BUMP=patch|minor|major  (dry run; add PUSH=1 to do it)
+	@test -n "$(BUMP)" || { echo "usage: make release BUMP=patch|minor|major [PUSH=1]"; exit 2; }
+	scripts/release.sh $(BUMP) $(if $(PUSH),--push)

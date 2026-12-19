@@ -1,0 +1,60 @@
+name: Release
+
+# One click from the Actions tab: picks the next version from the latest tag, tags the
+# chosen ref, then starts "Publish image" for that tag. No need to look up the last tag.
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      ref:
+        description: Branch or commit to release
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # push the tag
+      actions: write    # start the publish workflow
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+
+      - name: Compute next version
+        id: v
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          echo "latest: $(scripts/version.sh current)"
+          echo "version=$(scripts/version.sh next "$BUMP")" >> "$GITHUB_OUTPUT"
+
+      - name: Tag
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "v$VERSION" -m "Release v$VERSION"
+          git push origin "v$VERSION"
+
+      # Tags pushed with GITHUB_TOKEN do not trigger other workflows, so start it explicitly.
+      - name: Start Publish image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: gh workflow run publish.yml --ref "v$VERSION"
+
+      - name: Summary
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: echo "Released v$VERSION; the Publish image workflow is running." >> "$GITHUB_STEP_SUMMARY"

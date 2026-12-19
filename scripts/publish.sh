@@ -18,7 +18,7 @@ GHCR_IMAGE="${GHCR_IMAGE:-ghcr.io/xerobi/time}"
 PLATFORMS="${PLATFORMS:-linux/amd64,linux/arm64,linux/arm/v7}"
 BUILDER="xerobi-time-builder"
 
-VERSION="" EDGE=0 PUSH=0 LATEST=1 TESTS=1 SIGN=1 GIT_TAG=0 DIRTY=0 README=1 REGISTRIES="both"
+VERSION="" BUMP="" EDGE=0 PUSH=0 LATEST=1 TESTS=1 SIGN=1 GIT_TAG=0 DIRTY=0 README=1 REGISTRIES="both"
 
 die()  { echo "error: $*" >&2; exit 1; }
 info() { echo ">> $*"; }
@@ -26,6 +26,7 @@ usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; cat <<
 
 Options:
   --version X.Y.Z     release version (semver; prereleases like 1.2.3-rc.1 never get latest/major/minor tags)
+  --bump LEVEL        instead of --version: next version after the latest git tag (patch | minor | major)
   --edge              publish the moving "edge" tag instead of a version
   --push              really push (default is a dry run)
   --registry R        dockerhub | ghcr | both (default both)
@@ -42,6 +43,7 @@ USAGE
 while [ $# -gt 0 ]; do
   case "$1" in
     --version) [ -n "${2:-}" ] && [[ "$2" != --* ]] || die "--version needs a value, e.g. --version 1.2.3"; VERSION="$2"; shift 2 ;;
+    --bump) [ -n "${2:-}" ] || die "--bump needs patch, minor or major"; BUMP="$2"; shift 2 ;;
     --edge) EDGE=1; shift ;;
     --push) PUSH=1; shift ;;
     --registry) [ -n "${2:-}" ] || die "--registry needs a value (dockerhub|ghcr|both)"; REGISTRIES="$2"; shift 2 ;;
@@ -60,6 +62,12 @@ done
 cd "$(dirname "$0")/.."
 command -v docker >/dev/null || die "docker is required"
 docker buildx version >/dev/null 2>&1 || die "docker buildx is required"
+
+if [ -n "$BUMP" ]; then
+  [ -z "$VERSION" ] || die "use either --version or --bump"
+  VERSION="$(scripts/version.sh next "$BUMP")"
+  echo ">> --bump $BUMP: next version after the latest tag is $VERSION"
+fi
 
 # ---- tags -------------------------------------------------------------------
 TAGS=()
