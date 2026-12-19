@@ -1,0 +1,79 @@
+# A complete 3-node cluster on ONE machine, for trying out and developing key sharing.
+# Not for production: all nodes use throwaway self-signed certificates (TIME_DEV) and
+# the "bucket" is a local MinIO. The production layout is in ../cluster.
+#
+#   docker compose up -d
+#   ./check.sh            # proves all three nodes hold identical NTS keys
+#
+# node1 is the leader (NTP udp/11231, NTS-KE tcp/14461), node2 and node3 follow.
+
+x-node: &node
+  image: ${TIME_IMAGE:-xerobi/time:latest}
+  restart: unless-stopped
+  depends_on:
+    bucket-init:
+      condition: service_completed_successfully
+  read_only: true
+  tmpfs: [/run]
+  cap_drop: [ALL]
+  cap_add: [NET_BIND_SERVICE, SETUID, SETGID, CHOWN, KILL]
+  security_opt: ["no-new-privileges:true"]
+  environment: &env
+    TIME_DEV: "true"
+    TIME_HOSTNAME: localhost
+    TIME_SYNC_BACKEND: s3
+    TIME_SYNC_SECRET: local-demo-secret-change-me-0123456789
+    TIME_SYNC_INTERVAL: 5s
+    TIME_S3_ENDPOINT: http://minio:9000
+    TIME_S3_REGION: us-east-1
+    TIME_S3_BUCKET: xerobi-time
+    TIME_S3_ACCESS_KEY: minioadmin
+    TIME_S3_SECRET_KEY: minioadmin
+
+services:
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "127.0.0.1:9001:9001"    # MinIO console: http://localhost:9001 (minioadmin / minioadmin)
+
+  bucket-init:
+    image: minio/mc:latest
+    depends_on: [minio]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        until mc alias set local http://minio:9000 minioadmin minioadmin >/dev/null 2>&1; do sleep 1; done
+        mc mb --ignore-existing local/xerobi-time
+
+  node1:
+    <<: *node
+    ports: ["11231:123/udp", "14461:4460/tcp"]
+    environment:
+      <<: *env
+      TIME_SYNC_ROLE: leader
+    volumes: [node1-state:/var/lib/chrony]
+
+  node2:
+    <<: *node
+    ports: ["11232:123/udp", "14462:4460/tcp"]
+    environment:
+      <<: *env
+      TIME_SYNC_ROLE: follower
+    volumes: [node2-state:/var/lib/chrony]
+
+  node3:
+    <<: *node
+    ports: ["11233:123/udp", "14463:4460/tcp"]
+    environment:
+      <<: *env
+      TIME_SYNC_ROLE: follower
+    volumes: [node3-state:/var/lib/chrony]
+
+volumes:
+  node1-state:
+  node2-state:
+  node3-state:

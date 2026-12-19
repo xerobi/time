@@ -154,6 +154,16 @@ Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
 
 Deliberately simple today: a single static leader (promoting a follower is a one-variable change, see the [cluster guide](docs/cluster.md)), certificates from your ACME client of choice (the compose examples use lego), no built-in Anycast/BGP. Ideas welcome: built-in ACME, hardware timestamping (`hwtimestamp`), automatic leader election, Kubernetes manifests. Open an issue.
 
+## Documentation
+
+| | |
+|---|---|
+| [docs/setup.md](docs/setup.md) | Registries, GitHub secrets, first server, troubleshooting |
+| [docs/cluster.md](docs/cluster.md) | Multi-region cluster with shared NTS keys |
+| [docs/releasing.md](docs/releasing.md) | Release flow (GitHub Actions and manual script), verification, rollbacks |
+| [docs/architecture.md](docs/architecture.md) | Design notes and verified chrony behaviour |
+| [deploy/](deploy/README.md) | Compose examples: single node, production cluster, local 3-node cluster |
+
 ## Development
 
 ```bash

@@ -1,0 +1,71 @@
+# Setup guide
+
+Everything you need to prepare once: registries, repository, secrets, and your first server. After this, releasing is just pushing a tag ([releasing.md](releasing.md)).
+
+## 1. Docker Hub
+
+1. Create the organisation/user **`xerobi`** and a **public repository `time`** (so the image is `xerobi/time`).
+2. *Account settings → Security → New access token*: name it `github-actions-xerobi-time`, scope **Read, Write, Delete** (Delete is needed to sync the repository description). Copy the token once.
+
+## 2. GitHub
+
+1. Create the repository **`xerobi/time`** (public) and push this project to it.
+2. *Settings → Secrets and variables → Actions → New repository secret*:
+
+   | Secret | Value |
+   |---|---|
+   | `DOCKERHUB_USERNAME` | Docker Hub user that owns the token |
+   | `DOCKERHUB_TOKEN` | the access token from step 1 |
+
+   `GITHUB_TOKEN` (for ghcr.io and releases) is provided automatically.
+3. *Settings → Actions → General → Workflow permissions*: **Read and write permissions**.
+4. *Settings → Branches*: protect `main` (require the `CI` checks: `go`, `lint`, `docker`).
+5. *Settings → Security*: enable private vulnerability reporting (referenced by `SECURITY.md`) and Dependabot alerts.
+6. After the **first** publish, open the package on GitHub (*Packages → time → Package settings*): link it to the repository and set visibility to **Public**. GHCR packages start private.
+
+## 3. Local tools (only for manual releases)
+
+| Tool | Why |
+|---|---|
+| Docker with buildx | multi-arch build |
+| `git`, `go` | tests, version info |
+| `cosign` ([install](https://docs.sigstore.dev/cosign/installation/)) | optional keyless signing |
+| `gh` (GitHub CLI) | optional: supplies your GHCR login automatically |
+
+Credentials for `scripts/publish.sh --push`:
+
+```bash
+export DOCKERHUB_USERNAME=you   DOCKERHUB_TOKEN=...          # Docker Hub access token
+export GHCR_USER=you            GHCR_TOKEN=ghp_...           # PAT with write:packages (or just: gh auth login)
+```
+
+## 4. First server
+
+1. **DNS:** create an `A` (and `AAAA`) record for your hostname, e.g. `time.xerobi.com`, pointing at the server.
+2. **Firewall:** allow inbound **UDP 123** and **TCP 4460**. Nothing else needs to be public.
+3. **Free the port:** UDP 123 must be free. If `systemd-timesyncd` or another NTP daemon listens on it, it is bound to the host clock; either disable it (`sudo systemctl disable --now systemd-timesyncd`) or keep it and run this image on another host.
+4. **Start:**
+   - certificate management included: [`deploy/single-node/compose.yaml`](../deploy/single-node/compose.yaml) (fill in `.env` with your DNS provider token),
+   - or bring your own certificate: [`deploy/single-node/compose.simple.yaml`](../deploy/single-node/compose.simple.yaml).
+5. **Verify from another machine:**
+   ```bash
+   chronyd -Q 'server time.xerobi.com iburst nts'      # prints the offset and exits (needs root)
+   echo | openssl s_client -connect time.xerobi.com:4460 -alpn ntske/1 -tls1_3 2>/dev/null | grep -E 'ALPN|Verify return'
+   ```
+   On the server: `docker ps` should show `healthy` within a minute or two.
+
+## 5. Going multi-region
+
+Follow [cluster.md](cluster.md) (bucket, secret, leader, followers, DNS). To rehearse it first, run [`deploy/cluster-local`](../deploy/cluster-local) on your laptop.
+
+## Troubleshooting
+
+| Symptom | Likely cause |
+|---|---|
+| Container exits: `TIME_HOSTNAME is required` | set `TIME_HOSTNAME`, or `TIME_DEV=true` to try it out |
+| `certificate is not valid for TIME_HOSTNAME` | the certificate's names do not include the hostname |
+| `Could not open NTP socket` / address in use | another NTP daemon holds UDP 123 (see step 4.3) |
+| `unhealthy: not synchronised` for minutes | upstream NTS servers unreachable (outbound TCP 4460 and UDP 123 must be allowed) |
+| `cannot signal chronyd` in logs | `KILL` capability was dropped; add `cap_add: KILL` |
+| `cannot decrypt shared NTS keys` | `TIME_SYNC_SECRET` differs between nodes |
+| Clients: `NTS-KE ... certificate not trusted` | self-signed/`TIME_DEV` cert, wrong name, or incomplete chain (use `fullchain.pem`) |

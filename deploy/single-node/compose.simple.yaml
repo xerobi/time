@@ -1,0 +1,29 @@
+# The simplest possible deployment: you already have a certificate (certbot, your own CA, ...).
+# For automatic Let's Encrypt certificates use compose.yaml in this folder instead.
+#
+#   TIME_HOSTNAME=time.example.com docker compose -f compose.simple.yaml up -d
+#
+# Expects /etc/letsencrypt/live/$TIME_HOSTNAME/{fullchain,privkey}.pem on the host.
+
+services:
+  time:
+    image: xerobi/time:latest        # or ghcr.io/xerobi/time:latest
+    restart: unless-stopped
+    ports:
+      - "123:123/udp"
+      - "4460:4460/tcp"
+    environment:
+      TIME_HOSTNAME: ${TIME_HOSTNAME:?set TIME_HOSTNAME to the public name in your certificate}
+      TIME_CERT_FILE: /etc/letsencrypt/live/${TIME_HOSTNAME}/fullchain.pem
+      TIME_KEY_FILE: /etc/letsencrypt/live/${TIME_HOSTNAME}/privkey.pem
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - chrony-state:/var/lib/chrony
+    read_only: true
+    tmpfs: [/run]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE, SETUID, SETGID, CHOWN, KILL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  chrony-state:

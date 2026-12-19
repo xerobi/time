@@ -13,3 +13,5 @@ Guidelines
 - Anything that ends up in `chrony.conf` must be validated before rendering.
 - Add a test with each behaviour change; keep `gofmt` clean.
 - Conventional, descriptive commit messages. By contributing you agree your work is licensed under the MIT license.
+
+Releases: see [docs/releasing.md](docs/releasing.md).
