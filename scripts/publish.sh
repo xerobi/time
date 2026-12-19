@@ -41,11 +41,11 @@ USAGE
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --version) VERSION="${2:?}"; shift 2 ;;
+    --version) [ -n "${2:-}" ] && [[ "$2" != --* ]] || die "--version needs a value, e.g. --version 1.2.3"; VERSION="$2"; shift 2 ;;
     --edge) EDGE=1; shift ;;
     --push) PUSH=1; shift ;;
-    --registry) REGISTRIES="${2:?}"; shift 2 ;;
-    --platforms) PLATFORMS="${2:?}"; shift 2 ;;
+    --registry) [ -n "${2:-}" ] || die "--registry needs a value (dockerhub|ghcr|both)"; REGISTRIES="$2"; shift 2 ;;
+    --platforms) [ -n "${2:-}" ] || die "--platforms needs a value"; PLATFORMS="$2"; shift 2 ;;
     --no-latest) LATEST=0; shift ;;
     --skip-tests) TESTS=0; shift ;;
     --no-sign) SIGN=0; shift ;;

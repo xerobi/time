@@ -30,7 +30,7 @@ This serves NTP on UDP 11123 and NTS-KE on TCP 14460 with a self-signed certific
 
 ### Run it for real
 
-You need a public hostname pointing at the machine and a certificate for it. The `docker-compose` example in [deploy/single-node](deploy/single-node) obtains and renews a Let's Encrypt certificate for you (DNS-01, so no inbound HTTP needed):
+You need a public hostname pointing at the machine and a certificate for it ([how certificates work, and how to get one](docs/certificates.md)). The `docker-compose` example in [deploy/single-node](deploy/single-node) obtains and renews a Let's Encrypt certificate for you (DNS-01, so no inbound HTTP needed):
 
 ```bash
 cd deploy/single-node && cp .env.example .env   # fill in hostname + DNS provider token
@@ -159,6 +159,7 @@ Deliberately simple today: a single static leader (promoting a follower is a one
 | | |
 |---|---|
 | [docs/setup.md](docs/setup.md) | Registries, GitHub secrets, first server, troubleshooting |
+| [docs/certificates.md](docs/certificates.md) | Why NTS needs a certificate, how to get and renew one, checks and troubleshooting |
 | [docs/cluster.md](docs/cluster.md) | Multi-region cluster with shared NTS keys |
 | [docs/releasing.md](docs/releasing.md) | Release flow (GitHub Actions and manual script), verification, rollbacks |
 | [docs/architecture.md](docs/architecture.md) | Design notes and verified chrony behaviour |

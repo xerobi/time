@@ -89,7 +89,7 @@ func run(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	}
 	bundle, err := tm.Load()
 	if err != nil {
-		return fmt.Errorf("TLS certificate: %w\n  NTS needs a certificate for %s in %s and %s (see README: Certificates), or set TIME_DEV=true to try it out", err, cfg.Hostname, cfg.CertFile, cfg.KeyFile)
+		return fmt.Errorf("TLS certificate: %w\n  NTS needs a certificate for %s in %s and %s (see docs/certificates.md), or set TIME_DEV=true to try it out", err, cfg.Hostname, cfg.CertFile, cfg.KeyFile)
 	}
 	if cfg.Dev {
 		log.Warn("TIME_DEV is on: using a self-signed certificate. Real NTS clients will reject it. Do not run this in production.")

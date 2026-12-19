@@ -18,6 +18,8 @@ docker:       ## build the image for the local architecture
 smoke: docker ## build, then run the hardened end-to-end smoke test
 	scripts/smoke.sh $(IMAGE)
 publish-dry:  ## dry-run a release: make publish-dry V=1.2.3
+	@test -n "$(V)" || { echo "usage: make publish-dry V=1.2.3"; exit 2; }
 	scripts/publish.sh --version $(V)
 publish:      ## really publish to Docker Hub + GHCR: make publish V=1.2.3
+	@test -n "$(V)" || { echo "usage: make publish V=1.2.3"; exit 2; }
 	scripts/publish.sh --version $(V) --push

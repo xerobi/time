@@ -46,6 +46,7 @@ export GHCR_USER=you            GHCR_TOKEN=ghp_...           # PAT with write:pa
 2. **Firewall:** allow inbound **UDP 123** and **TCP 4460**. Nothing else needs to be public.
 3. **Free the port:** UDP 123 must be free. If `systemd-timesyncd` or another NTP daemon listens on it, it is bound to the host clock; either disable it (`sudo systemctl disable --now systemd-timesyncd`) or keep it and run this image on another host.
 4. **Start:**
+   - certificates explained in [certificates.md](certificates.md);
    - certificate management included: [`deploy/single-node/compose.yaml`](../deploy/single-node/compose.yaml) (fill in `.env` with your DNS provider token),
    - or bring your own certificate: [`deploy/single-node/compose.simple.yaml`](../deploy/single-node/compose.simple.yaml).
 5. **Verify from another machine:**
