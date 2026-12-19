@@ -1,0 +1,2 @@
+ignored:
+  - DL3008   # apt packages come from the pinned Debian release; Dependabot bumps the base image

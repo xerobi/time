@@ -1,0 +1,67 @@
+# One NTS time server with automatic Let's Encrypt certificates (DNS-01, via lego).
+#
+#   1. cp .env.example .env     and fill it in
+#   2. docker compose up -d
+#
+# DNS-01 needs no inbound port 80/443 and works behind any firewall. See
+# https://go-acme.github.io/lego/dns/ for the variables your DNS provider needs.
+
+services:
+  certs:
+    image: goacme/lego:latest
+    restart: unless-stopped
+    env_file: .env
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        crt=/data/certificates/$${TIME_HOSTNAME}.crt
+        while true; do
+          if [ -f "$$crt" ]; then
+            lego --path /data --email "$$ACME_EMAIL" --dns "$$DNS_PROVIDER" --domains "$$TIME_HOSTNAME" renew --days 30
+          else
+            lego --path /data --email "$$ACME_EMAIL" --dns "$$DNS_PROVIDER" --domains "$$TIME_HOSTNAME" --accept-tos run
+          fi
+          sleep 12h
+        done
+    volumes:
+      - lego:/data
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /data/certificates/$${TIME_HOSTNAME}.crt"]
+      interval: 5s
+      retries: 60
+
+  time:
+    image: xerobi/time:latest        # or ghcr.io/xerobi/time:latest
+    restart: unless-stopped
+    depends_on:
+      certs:
+        condition: service_healthy
+    ports:
+      - "123:123/udp"
+      - "4460:4460/tcp"
+    environment:
+      TIME_HOSTNAME: ${TIME_HOSTNAME}
+      TIME_CERT_FILE: /certs/certificates/${TIME_HOSTNAME}.crt
+      TIME_KEY_FILE: /certs/certificates/${TIME_HOSTNAME}.key
+    volumes:
+      - lego:/certs:ro
+      - chrony-state:/var/lib/chrony
+    # Hardening: nothing writable except the state volume, minimal capabilities.
+    read_only: true
+    tmpfs:
+      - /run
+    cap_drop: [ALL]
+    cap_add:
+      - NET_BIND_SERVICE   # bind UDP 123 / TCP 4460 (<1024 only for 123)
+      - SETUID             # chronyd drops to the unprivileged _chrony user
+      - SETGID
+      - CHOWN              # hand files to that user
+      - KILL               # let the supervisor stop/restart the unprivileged chronyd
+      # - SYS_TIME         # only with TIME_CLOCK_MODE=discipline (dedicated hosts)
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  lego:
+  chrony-state:

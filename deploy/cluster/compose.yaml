@@ -1,0 +1,65 @@
+# One node of a multi-region cluster. Every node runs this same file; only .env differs
+# (exactly one node has TIME_SYNC_ROLE=leader). See docs/cluster.md.
+
+services:
+  certs:
+    image: goacme/lego:latest
+    restart: unless-stopped
+    env_file: .env
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        crt=/data/certificates/$${TIME_HOSTNAME}.crt
+        while true; do
+          if [ -f "$$crt" ]; then
+            lego --path /data --email "$$ACME_EMAIL" --dns "$$DNS_PROVIDER" --domains "$$TIME_HOSTNAME" renew --days 30
+          else
+            lego --path /data --email "$$ACME_EMAIL" --dns "$$DNS_PROVIDER" --domains "$$TIME_HOSTNAME" --accept-tos run
+          fi
+          sleep 12h
+        done
+    volumes:
+      - lego:/data
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /data/certificates/$${TIME_HOSTNAME}.crt"]
+      interval: 5s
+      retries: 60
+
+  time:
+    image: xerobi/time:latest
+    restart: unless-stopped
+    depends_on:
+      certs:
+        condition: service_healthy
+    ports:
+      - "123:123/udp"
+      - "4460:4460/tcp"
+      - "127.0.0.1:9123:9123/tcp"     # metrics: keep private, scrape over VPN/Tailscale/WireGuard
+    environment:
+      TIME_HOSTNAME: ${TIME_HOSTNAME}
+      TIME_CERT_FILE: /certs/certificates/${TIME_HOSTNAME}.crt
+      TIME_KEY_FILE: /certs/certificates/${TIME_HOSTNAME}.key
+      TIME_METRICS_ADDR: 0.0.0.0:9123  # reachable from the host port mapping above only
+      # cluster
+      TIME_SYNC_BACKEND: s3
+      TIME_SYNC_ROLE: ${TIME_SYNC_ROLE}
+      TIME_SYNC_SECRET: ${TIME_SYNC_SECRET}
+      TIME_S3_ENDPOINT: ${TIME_S3_ENDPOINT}
+      TIME_S3_BUCKET: ${TIME_S3_BUCKET}
+      TIME_S3_ACCESS_KEY: ${TIME_S3_ACCESS_KEY}
+      TIME_S3_SECRET_KEY: ${TIME_S3_SECRET_KEY}
+    volumes:
+      - lego:/certs:ro
+      - chrony-state:/var/lib/chrony
+    read_only: true
+    tmpfs:
+      - /run
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE, SETUID, SETGID, CHOWN, KILL]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  lego:
+  chrony-state:
