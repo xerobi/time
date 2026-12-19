@@ -5,7 +5,7 @@ Everything you need to prepare once: registries, repository, secrets, and your f
 ## 1. Docker Hub
 
 1. Create the organisation/user **`xerobi`** and a **public repository `time`** (so the image is `xerobi/time`).
-2. *Account settings → Security → New access token*: name it `github-actions-xerobi-time`, scope **Read, Write, Delete** (Delete is needed to sync the repository description). Copy the token once.
+2. *Account settings → Security → New access token*: name it `github-actions-xerobi-time`, scope **Read, Write, Delete** (this scope is required for the README/description sync; a Read & Write token cannot update the Docker Hub page). Copy the token once.
 
 ## 2. GitHub
 
@@ -31,6 +31,7 @@ Everything you need to prepare once: registries, repository, secrets, and your f
 | `git`, `go` | tests, version info |
 | `cosign` ([install](https://docs.sigstore.dev/cosign/installation/)) | optional keyless signing |
 | `gh` (GitHub CLI) | optional: supplies your GHCR login automatically |
+| `curl`, `python3` | used to sync the README to Docker Hub |
 
 Credentials for `scripts/publish.sh --push`:
 
@@ -69,3 +70,15 @@ Follow [cluster.md](cluster.md) (bucket, secret, leader, followers, DNS). To reh
 | `cannot signal chronyd` in logs | `KILL` capability was dropped; add `cap_add: KILL` |
 | `cannot decrypt shared NTS keys` | `TIME_SYNC_SECRET` differs between nodes |
 | Clients: `NTS-KE ... certificate not trusted` | self-signed/`TIME_DEV` cert, wrong name, or incomplete chain (use `fullchain.pem`) |
+
+## README not showing on Docker Hub?
+
+Docker Hub's page text is **not** part of the image; it is set through its API, separately from `docker push`.
+
+| Check | Fix |
+|---|---|
+| Release workflow log, step *Sync Docker Hub description*: **skipped** | it runs only for `v*` tags and `main`; re-run on one of those |
+| Step failed with 401/403 | the token needs **Read, Write, Delete** scope and the user must be an owner/admin of the `xerobi` organisation |
+| Pushed with `scripts/publish.sh` | it syncs the README when `DOCKERHUB_USERNAME`/`DOCKERHUB_TOKEN` are set (use `--no-readme` to skip) |
+| Page empty on GHCR | GHCR shows the README of the linked repository: link the package to `xerobi/time` (*Package settings → Connect repository*) |
+| Text cut off | Docker Hub limits the full description to 25,000 bytes |

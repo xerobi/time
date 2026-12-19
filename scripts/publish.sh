@@ -18,7 +18,7 @@ GHCR_IMAGE="${GHCR_IMAGE:-ghcr.io/xerobi/time}"
 PLATFORMS="${PLATFORMS:-linux/amd64,linux/arm64,linux/arm/v7}"
 BUILDER="xerobi-time-builder"
 
-VERSION="" EDGE=0 PUSH=0 LATEST=1 TESTS=1 SIGN=1 GIT_TAG=0 DIRTY=0 REGISTRIES="both"
+VERSION="" EDGE=0 PUSH=0 LATEST=1 TESTS=1 SIGN=1 GIT_TAG=0 DIRTY=0 README=1 REGISTRIES="both"
 
 die()  { echo "error: $*" >&2; exit 1; }
 info() { echo ">> $*"; }
@@ -33,6 +33,7 @@ Options:
   --no-latest         do not move the "latest" tag
   --skip-tests        skip go vet / go test
   --no-sign           skip cosign signing
+  --no-readme         do not update the Docker Hub repository description from README.md
   --git-tag           after a successful push, create and push the git tag vX.Y.Z
   --allow-dirty       allow uncommitted changes (not for real releases)
 USAGE
@@ -48,6 +49,7 @@ while [ $# -gt 0 ]; do
     --no-latest) LATEST=0; shift ;;
     --skip-tests) TESTS=0; shift ;;
     --no-sign) SIGN=0; shift ;;
+    --no-readme) README=0; shift ;;
     --git-tag) GIT_TAG=1; shift ;;
     --allow-dirty) DIRTY=1; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -184,6 +186,36 @@ if [ "$SIGN" = 1 ]; then
   else
     echo "warning: cosign not installed, images are NOT signed (https://docs.sigstore.dev/cosign/installation/)" >&2
   fi
+fi
+
+# ---- Docker Hub description ---------------------------------------------------
+# Docker Hub does not take the README from the image; it is set through its API.
+sync_hub_readme() {
+  local repo="$DOCKERHUB_IMAGE" user="${DOCKERHUB_USERNAME:-}" token="${DOCKERHUB_TOKEN:-}"
+  if [ -z "$user" ] || [ -z "$token" ]; then
+    echo "warning: README not synced to Docker Hub (set DOCKERHUB_USERNAME and DOCKERHUB_TOKEN)" >&2
+    return 0
+  fi
+  command -v curl >/dev/null && command -v python3 >/dev/null || { echo "warning: curl and python3 are needed to sync the Docker Hub README" >&2; return 0; }
+  local jwt payload code
+  jwt="$(curl -fsS -X POST https://hub.docker.com/v2/users/login \
+        -H 'Content-Type: application/json' \
+        -d "$(python3 -c 'import json,sys; print(json.dumps({"username": sys.argv[1], "password": sys.argv[2]}))' "$user" "$token")" \
+        | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')" \
+    || { echo "warning: Docker Hub API login failed; README not synced" >&2; return 0; }
+  payload="$(python3 -c 'import json; print(json.dumps({"full_description": open("README.md").read()}))')"
+  code="$(curl -sS -o /tmp/hub-readme.out -w '%{http_code}' -X PATCH "https://hub.docker.com/v2/repositories/$repo/" \
+        -H "Authorization: JWT $jwt" -H 'Content-Type: application/json' -d "$payload")"
+  if [ "$code" = 200 ]; then
+    info "Docker Hub README updated for $repo"
+  else
+    echo "warning: Docker Hub README update failed (HTTP $code): $(head -c 300 /tmp/hub-readme.out)" >&2
+  fi
+}
+if [ "$README" = 1 ]; then
+  for img in "${IMAGES[@]}"; do
+    case "$img" in ghcr.io/*) ;; *) sync_hub_readme ;; esac
+  done
 fi
 
 # ---- git tag ----------------------------------------------------------------
