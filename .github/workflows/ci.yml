@@ -54,7 +54,7 @@ jobs:
       - name: Smoke test (hardened flags, real NTS-KE and NTP round trips)
         run: scripts/smoke.sh xerobi/time:ci
       - name: Vulnerability scan
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@0.35.0
         with:
           image-ref: xerobi/time:ci
           severity: CRITICAL,HIGH
