@@ -197,32 +197,15 @@ if [ "$SIGN" = 1 ]; then
 fi
 
 # ---- Docker Hub description ---------------------------------------------------
-# Docker Hub does not take the README from the image; it is set through its API.
-sync_hub_readme() {
-  local repo="$DOCKERHUB_IMAGE" user="${DOCKERHUB_USERNAME:-}" token="${DOCKERHUB_TOKEN:-}"
-  if [ -z "$user" ] || [ -z "$token" ]; then
-    echo "warning: README not synced to Docker Hub (set DOCKERHUB_USERNAME and DOCKERHUB_TOKEN)" >&2
-    return 0
-  fi
-  command -v curl >/dev/null && command -v python3 >/dev/null || { echo "warning: curl and python3 are needed to sync the Docker Hub README" >&2; return 0; }
-  local jwt payload code
-  jwt="$(curl -fsS -X POST https://hub.docker.com/v2/users/login \
-        -H 'Content-Type: application/json' \
-        -d "$(python3 -c 'import json,sys; print(json.dumps({"username": sys.argv[1], "password": sys.argv[2]}))' "$user" "$token")" \
-        | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')" \
-    || { echo "warning: Docker Hub API login failed; README not synced" >&2; return 0; }
-  payload="$(python3 -c 'import json; print(json.dumps({"full_description": open("README.md").read()}))')"
-  code="$(curl -sS -o /tmp/hub-readme.out -w '%{http_code}' -X PATCH "https://hub.docker.com/v2/repositories/$repo/" \
-        -H "Authorization: JWT $jwt" -H 'Content-Type: application/json' -d "$payload")"
-  if [ "$code" = 200 ]; then
-    info "Docker Hub README updated for $repo"
-  else
-    echo "warning: Docker Hub README update failed (HTTP $code): $(head -c 300 /tmp/hub-readme.out)" >&2
-  fi
-}
+# Docker Hub does not take the README from the image; scripts/sync-dockerhub.sh sets it
+# (short description + README) through its API and reads it back to verify.
 if [ "$README" = 1 ]; then
   for img in "${IMAGES[@]}"; do
-    case "$img" in ghcr.io/*) ;; *) sync_hub_readme ;; esac
+    case "$img" in
+      ghcr.io/*) ;;
+      *) DOCKERHUB_IMAGE="$img" scripts/sync-dockerhub.sh \
+           || echo "!! The image was pushed, but the Docker Hub page was NOT updated. Fix the error above, then run: scripts/sync-dockerhub.sh" >&2 ;;
+    esac
   done
 fi
 

@@ -80,6 +80,15 @@ Docker Hub's page text is **not** part of the image; it is set through its API, 
 |---|---|
 | Release workflow log, step *Sync Docker Hub description*: **skipped** | it runs only for `v*` tags and `main`; re-run on one of those |
 | Step failed with 401/403 | the token needs **Read, Write, Delete** scope and the user must be an owner/admin of the `xerobi` organisation |
-| Pushed with `scripts/publish.sh` | it syncs the README when `DOCKERHUB_USERNAME`/`DOCKERHUB_TOKEN` are set (use `--no-readme` to skip) |
+| Pushed with `scripts/publish.sh` | it runs `scripts/sync-dockerhub.sh` after the push (set `DOCKERHUB_USERNAME`/`DOCKERHUB_TOKEN`; `--no-readme` skips it). If it fails, the push still happened; read the error and re-run just the sync (see below) |
 | Page empty on GHCR | GHCR shows the README of the linked repository: link the package to `xerobi/time` (*Package settings → Connect repository*) |
 | Text cut off | Docker Hub limits the full description to 25,000 bytes |
+
+**Fix or test the Docker Hub page on its own** (no rebuild, no push):
+
+```bash
+export DOCKERHUB_USERNAME=you DOCKERHUB_TOKEN=...
+scripts/sync-dockerhub.sh
+```
+
+It sets both the short description and the README, prints what Docker Hub answered at each step, and reads the page back to confirm it. Typical results: `403` means the token lacks *Read, Write, Delete* scope or the user is not an owner/admin of the `xerobi` organisation; `404` means the repository `xerobi/time` does not exist yet (create it on Docker Hub first).

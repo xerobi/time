@@ -4,7 +4,9 @@ package app
 import (
 	"context"
 	"crypto/rand"
+	"crypto/x509"
 	"encoding/hex"
+	"encoding/pem"
 	"fmt"
 	"log/slog"
 	"os"
@@ -244,4 +246,71 @@ func ChronyVersion() string {
 		return "unknown"
 	}
 	return strings.TrimSpace(string(out))
+}
+
+// Status prints a human-readable summary of a running server (docker exec <name> timed status).
+// Exit code 0 when synchronised, 1 otherwise.
+func Status() int {
+	run := os.Getenv("TIME_RUN_DIR")
+	if run == "" {
+		run = config.DefaultRunDir
+	}
+	paths := chrony.NewPaths(run)
+	ctl := chrony.Ctl{Socket: paths.Socket}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+
+	fmt.Printf("xerobi/time %s (%s)\n", version.Version, version.Commit)
+	if cfg, err := config.Load(os.Getenv); err == nil {
+		sync := cfg.Sync.Backend
+		if sync != config.SyncNone {
+			sync += " (" + cfg.Sync.Role + ")"
+		}
+		fmt.Printf("%-13s %s\n%-13s %s\n%-13s %s\n", "hostname", cfg.Hostname, "clock mode", cfg.ClockMode, "key sync", sync)
+	}
+	fmt.Println()
+
+	t, err := ctl.Tracking(ctx)
+	if err != nil {
+		fmt.Printf("%-13s chronyd is not reachable: %v\n", "state", err)
+		return 1
+	}
+	state := "synchronised"
+	if !t.Synchronised() {
+		state = fmt.Sprintf("NOT synchronised (leap status %q)", t.Leap)
+	}
+	fmt.Printf("%-13s %s\n%-13s %d\n%-13s %+.6f s (system clock vs NTP time)\n", "state", state, "stratum", t.Stratum, "offset", t.SystemOffset)
+	if src, err := ctl.Sources(ctx); err == nil {
+		fmt.Printf("%-13s %d configured, %d reachable, %d in use\n", "upstreams", src.Total, src.Reachable, src.Selected+src.Combined)
+	}
+	if st, err := ctl.ServerStats(ctx); err == nil {
+		fmt.Printf("%-13s NTP %d requests (%d dropped), NTS-KE %d sessions (%d dropped), %d authenticated\n",
+			"served", st.NTPReceived, st.NTPDropped, st.NTSKEAccepted, st.NTSKEDropped, st.AuthenticatedNTP)
+	}
+	if exp, err := certExpiry(paths.Cert); err == nil {
+		days := int(time.Until(exp).Hours() / 24)
+		fmt.Printf("%-13s valid until %s (%d days)\n", "certificate", exp.UTC().Format(time.DateOnly), days)
+	} else {
+		fmt.Printf("%-13s unavailable: %v\n", "certificate", err)
+	}
+	if t.Synchronised() {
+		return 0
+	}
+	return 1
+}
+
+func certExpiry(path string) (time.Time, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return time.Time{}, err
+	}
+	blk, _ := pem.Decode(b)
+	if blk == nil {
+		return time.Time{}, fmt.Errorf("no PEM certificate in %s", path)
+	}
+	c, err := x509.ParseCertificate(blk.Bytes)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return c.NotAfter, nil
 }

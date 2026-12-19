@@ -55,6 +55,14 @@ docker run -d --name time --restart unless-stopped \
 
 Firewall: **UDP 123** (NTP) and **TCP 4460** (NTS key establishment) inbound.
 
+### Check the server
+
+```bash
+docker exec time timed status      # sync state, upstreams, traffic, certificate expiry
+```
+
+All commands and everyday operations: [docs/usage.md](docs/usage.md).
+
 ### Check it from a client
 
 ```bash
@@ -159,6 +167,7 @@ Deliberately simple today: a single static leader (promoting a follower is a one
 | | |
 |---|---|
 | [docs/setup.md](docs/setup.md) | Registries, GitHub secrets, first server, troubleshooting |
+| [docs/usage.md](docs/usage.md) | The `timed` commands, checking a running server, chronyc, endpoints, using it from clients |
 | [docs/certificates.md](docs/certificates.md) | Why NTS needs a certificate, how to get and renew one, checks and troubleshooting |
 | [docs/cluster.md](docs/cluster.md) | Multi-region cluster with shared NTS keys |
 | [docs/releasing.md](docs/releasing.md) | Release flow (GitHub Actions and manual script), verification, rollbacks |

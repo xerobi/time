@@ -14,6 +14,7 @@ const usage = `xerobi/time - NTP + NTS server on chrony
 
 Usage:
   timed [run]        run the server (default)
+  timed status       show sync state, upstreams, traffic and certificate expiry
   timed healthcheck  exit 0 if chronyd is synchronised (used by HEALTHCHECK)
   timed genkey       print a random value for TIME_SYNC_SECRET
   timed version      print version information
@@ -30,6 +31,8 @@ func main() {
 	switch cmd {
 	case "run":
 		os.Exit(app.Run())
+	case "status":
+		os.Exit(app.Status())
 	case "healthcheck":
 		os.Exit(app.HealthCheck())
 	case "genkey":
